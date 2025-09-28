@@ -137,6 +137,7 @@ export class MemStorage implements IStorage {
       startLocation: "Warehouse A",
       endLocation: "Customer Site",
       distance: "45.5",
+      currentSpeed: null,
       estimatedDuration: "2.5",
       fuelConsumed: null,
       driverWage: "1500.00",
@@ -269,6 +270,7 @@ export class MemStorage implements IStorage {
       startLocation: insertTrip.startLocation || null,
       endLocation: insertTrip.endLocation || null,
       distance: insertTrip.distance || null,
+      currentSpeed: null,
       estimatedDuration: insertTrip.estimatedDuration || null,
       fuelConsumed: insertTrip.fuelConsumed || null,
       driverWage: insertTrip.driverWage || null,
@@ -318,6 +320,19 @@ export class MemStorage implements IStorage {
       timestamp: new Date()
     };
     this.locations.set(id, location);
+    
+    // Update trip's current speed if speed data is provided
+    if (insertLocation.speed) {
+      const trip = this.trips.get(insertLocation.tripId);
+      if (trip) {
+        const updatedTrip: Trip = { 
+          ...trip, 
+          currentSpeed: insertLocation.speed 
+        };
+        this.trips.set(insertLocation.tripId, updatedTrip);
+      }
+    }
+    
     return location;
   }
 
@@ -527,6 +542,14 @@ export class DatabaseStorage implements IStorage {
 
   async createLocation(insertLocation: InsertLocation): Promise<Location> {
     const result = await db.insert(locations).values([insertLocation]).returning();
+    
+    // Update trip's current speed if speed data is provided
+    if (insertLocation.speed) {
+      await db.update(trips)
+        .set({ currentSpeed: insertLocation.speed })
+        .where(eq(trips.id, insertLocation.tripId));
+    }
+    
     return result[0];
   }
 

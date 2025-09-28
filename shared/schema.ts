@@ -38,6 +38,7 @@ export const trips = pgTable("trips", {
   startLocation: text("start_location"),
   endLocation: text("end_location"),
   distance: decimal("distance", { precision: 8, scale: 2 }), // km
+  currentSpeed: decimal("current_speed", { precision: 6, scale: 2 }), // km/h
   estimatedDuration: decimal("estimated_duration", { precision: 6, scale: 2 }), // hours
   fuelConsumed: decimal("fuel_consumed", { precision: 8, scale: 2 }), // liters
   driverWage: decimal("driver_wage", { precision: 10, scale: 2 }), // rupees
