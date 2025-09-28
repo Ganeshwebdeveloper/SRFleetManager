@@ -3,6 +3,7 @@ import { randomUUID } from "crypto";
 import { db, initializeDatabase } from "./db";
 import { eq, and, sql } from "drizzle-orm";
 import bcrypt from "bcrypt";
+import { calculateDistanceKm, parseCoordinates } from "./utils/gps";
 
 // modify the interface with any CRUD methods
 // you might need
@@ -321,16 +322,39 @@ export class MemStorage implements IStorage {
     };
     this.locations.set(id, location);
     
-    // Update trip's current speed if speed data is provided
-    if (insertLocation.speed) {
-      const trip = this.trips.get(insertLocation.tripId);
-      if (trip) {
-        const updatedTrip: Trip = { 
-          ...trip, 
-          currentSpeed: insertLocation.speed 
-        };
-        this.trips.set(insertLocation.tripId, updatedTrip);
+    // Update trip's current speed and distance
+    const trip = this.trips.get(insertLocation.tripId);
+    if (trip) {
+      let updatedTrip: Trip = { ...trip };
+      
+      // Update current speed if provided
+      if (insertLocation.speed != null) {
+        updatedTrip.currentSpeed = insertLocation.speed;
       }
+      
+      // Calculate and update distance if this isn't the first location
+      const existingLocations = Array.from(this.locations.values())
+        .filter(loc => loc.tripId === insertLocation.tripId && loc.id !== id)
+        .sort((a, b) => new Date(a.timestamp!).getTime() - new Date(b.timestamp!).getTime());
+      
+      if (existingLocations.length > 0) {
+        const lastLocation = existingLocations[existingLocations.length - 1];
+        const lastCoords = parseCoordinates(lastLocation.latitude, lastLocation.longitude);
+        const newCoords = parseCoordinates(insertLocation.latitude, insertLocation.longitude);
+        
+        if (lastCoords && newCoords) {
+          const segmentDistance = calculateDistanceKm(
+            lastCoords.lat, lastCoords.lon,
+            newCoords.lat, newCoords.lon
+          );
+          
+          const currentDistance = parseFloat(trip.distance || "0");
+          const newDistance = currentDistance + segmentDistance;
+          updatedTrip.distance = newDistance.toFixed(2);
+        }
+      }
+      
+      this.trips.set(insertLocation.tripId, updatedTrip);
     }
     
     return location;
@@ -543,11 +567,51 @@ export class DatabaseStorage implements IStorage {
   async createLocation(insertLocation: InsertLocation): Promise<Location> {
     const result = await db.insert(locations).values([insertLocation]).returning();
     
-    // Update trip's current speed if speed data is provided
-    if (insertLocation.speed) {
-      await db.update(trips)
-        .set({ currentSpeed: insertLocation.speed })
-        .where(eq(trips.id, insertLocation.tripId));
+    // Get trip and existing locations for distance calculation
+    const trip = await db.select().from(trips).where(eq(trips.id, insertLocation.tripId)).limit(1);
+    if (trip.length > 0) {
+      const currentTrip = trip[0];
+      const updates: Partial<Trip> = {};
+      
+      // Update current speed if provided
+      if (insertLocation.speed != null) {
+        updates.currentSpeed = insertLocation.speed;
+      }
+      
+      // Calculate and update distance if this isn't the first location
+      const existingLocations = await db.select()
+        .from(locations)
+        .where(eq(locations.tripId, insertLocation.tripId));
+      
+      if (existingLocations.length > 1) { // More than 1 because we just inserted one
+        // Sort by timestamp to get the previous location
+        const sortedLocations = existingLocations.sort((a: Location, b: Location) => 
+          new Date(a.timestamp!).getTime() - new Date(b.timestamp!).getTime()
+        );
+        
+        // Get the second-to-last location (the one before this new one)
+        const lastLocation = sortedLocations[sortedLocations.length - 2];
+        const lastCoords = parseCoordinates(lastLocation.latitude, lastLocation.longitude);
+        const newCoords = parseCoordinates(insertLocation.latitude, insertLocation.longitude);
+        
+        if (lastCoords && newCoords) {
+          const segmentDistance = calculateDistanceKm(
+            lastCoords.lat, lastCoords.lon,
+            newCoords.lat, newCoords.lon
+          );
+          
+          const currentDistance = parseFloat(currentTrip.distance || "0");
+          const newDistance = currentDistance + segmentDistance;
+          updates.distance = newDistance.toFixed(2);
+        }
+      }
+      
+      // Update trip with new speed and/or distance
+      if (Object.keys(updates).length > 0) {
+        await db.update(trips)
+          .set(updates as any)
+          .where(eq(trips.id, insertLocation.tripId));
+      }
     }
     
     return result[0];
