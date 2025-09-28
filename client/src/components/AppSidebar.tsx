@@ -21,7 +21,8 @@ import {
   BarChart3,
   Settings,
   LogOut,
-  Truck
+  Truck,
+  Package
 } from "lucide-react";
 import { motion } from "framer-motion";
 
@@ -60,6 +61,11 @@ export default function AppSidebar({
       title: "Trips",
       url: "/trips",
       icon: Route,
+    },
+    {
+      title: "Crates Balance",
+      url: "/crates",
+      icon: Package,
     },
     {
       title: "Live Map",

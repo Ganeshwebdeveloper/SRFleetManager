@@ -15,6 +15,7 @@ import DriverDashboard from "./components/DriverDashboard";
 import VehicleManagement from "./components/VehicleManagement";
 import DriverManagement from "./components/DriverManagement";
 import TripManagement from "./components/TripManagement";
+import CratesBalance from "./components/CratesBalance";
 import LiveMap from "./components/LiveMap";
 import AppSidebar from "./components/AppSidebar";
 import ThemeToggle from "./components/ThemeToggle";
@@ -133,6 +134,7 @@ function Router() {
                   <Route path="/vehicles" component={() => <VehicleManagement />} />
                   <Route path="/drivers" component={() => <DriverManagement />} />
                   <Route path="/trips" component={() => <TripManagement />} />
+                  <Route path="/crates" component={() => <CratesBalance />} />
                   <Route path="/map" component={() => 
                     <div className="p-6 h-full">
                       <div className="h-full">
