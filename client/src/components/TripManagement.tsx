@@ -754,6 +754,8 @@ export default function TripManagement() {
                     <th className="px-4 py-3 text-left text-sm font-medium text-muted-foreground">Vehicle</th>
                     <th className="px-4 py-3 text-left text-sm font-medium text-muted-foreground">Route</th>
                     <th className="px-4 py-3 text-left text-sm font-medium text-muted-foreground">Status</th>
+                    <th className="px-4 py-3 text-left text-sm font-medium text-muted-foreground">Distance (km)</th>
+                    <th className="px-4 py-3 text-left text-sm font-medium text-muted-foreground">Speed (km/h)</th>
                     <th className="px-4 py-3 text-left text-sm font-medium text-muted-foreground">Wage (₹)</th>
                     <th className="px-4 py-3 text-left text-sm font-medium text-muted-foreground">Created</th>
                     <th className="px-4 py-3 text-left text-sm font-medium text-muted-foreground">Actions</th>
@@ -796,6 +798,22 @@ export default function TripManagement() {
                             <StatusIcon className="w-3 h-3" />
                             {trip.status.replace('_', ' ')}
                           </Badge>
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className="text-sm">
+                            {trip.distance && parseFloat(trip.distance) > 0 
+                              ? `${parseFloat(trip.distance).toFixed(1)}` 
+                              : '-'
+                            }
+                          </span>
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className="text-sm">
+                            {trip.currentSpeed && parseFloat(trip.currentSpeed) > 0 
+                              ? `${parseFloat(trip.currentSpeed).toFixed(0)}` 
+                              : '-'
+                            }
+                          </span>
                         </td>
                         <td className="px-4 py-3">
                           <span className="font-medium">
@@ -898,6 +916,16 @@ export default function TripManagement() {
                             <span>
                               Wage: {trip.driverWage ? `₹${parseFloat(trip.driverWage).toLocaleString()}` : 'Not set'}
                             </span>
+                            {trip.distance && parseFloat(trip.distance) > 0 && (
+                              <span>
+                                Distance: {parseFloat(trip.distance).toFixed(1)} km
+                              </span>
+                            )}
+                            {trip.currentSpeed && parseFloat(trip.currentSpeed) > 0 && (
+                              <span>
+                                Speed: {parseFloat(trip.currentSpeed).toFixed(0)} km/h
+                              </span>
+                            )}
                             {trip.startTime && (
                               <span>
                                 Started: {new Date(trip.startTime).toLocaleString()}

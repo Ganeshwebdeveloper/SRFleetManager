@@ -253,6 +253,21 @@ export default function AdminDashboard({
                       <Badge variant="secondary">{trip.vehiclePlate}</Badge>
                     </div>
                     <p className="text-sm text-muted-foreground mb-2">{trip.route}</p>
+                    
+                    {/* Distance and Speed Info */}
+                    <div className="flex items-center gap-4 mb-2">
+                      {trip.distance && parseFloat(trip.distance) > 0 && (
+                        <span className="text-xs text-muted-foreground">
+                          Distance: {parseFloat(trip.distance).toFixed(1)} km
+                        </span>
+                      )}
+                      {trip.currentSpeed && parseFloat(trip.currentSpeed) > 0 && (
+                        <span className="text-xs text-muted-foreground">
+                          Speed: {parseFloat(trip.currentSpeed).toFixed(0)} km/h
+                        </span>
+                      )}
+                    </div>
+                    
                     <div className="flex items-center justify-between">
                       <span className="text-xs text-muted-foreground">
                         {trip.startTime 

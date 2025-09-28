@@ -323,6 +323,15 @@ export default function DriverPortal({ driverName, driverId }: DriverPortalProps
                           {trip.createdAt ? new Date(trip.createdAt).toLocaleTimeString() : 'N/A'}
                         </span>
                       </div>
+                      {/* Distance and Speed Info */}
+                      <div className="flex items-center gap-4 text-xs text-muted-foreground mt-1">
+                        {trip.distance && parseFloat(trip.distance) > 0 && (
+                          <span>Distance: {parseFloat(trip.distance).toFixed(1)} km</span>
+                        )}
+                        {trip.currentSpeed && parseFloat(trip.currentSpeed) > 0 && (
+                          <span>Speed: {parseFloat(trip.currentSpeed).toFixed(0)} km/h</span>
+                        )}
+                      </div>
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
