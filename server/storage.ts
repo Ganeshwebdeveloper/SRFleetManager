@@ -1,7 +1,7 @@
-import { type User, type InsertUser, type Vehicle, type InsertVehicle, type Trip, type InsertTrip, type Location, type InsertLocation, users, vehicles, trips, locations } from "@shared/schema";
+import { type User, type InsertUser, type Vehicle, type InsertVehicle, type Trip, type InsertTrip, type Location, type InsertLocation, type Route, type InsertRoute, type CratesBalance, type InsertCratesBalance, type MonthlyDeduction, type InsertMonthlyDeduction, users, vehicles, trips, locations, routes, cratesBalance, monthlyDeductions } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { db, initializeDatabase } from "./db";
-import { eq, and, sql } from "drizzle-orm";
+import { eq, and, sql, desc } from "drizzle-orm";
 import bcrypt from "bcrypt";
 import { calculateDistanceKm, parseCoordinates } from "./utils/gps";
 
@@ -54,6 +54,29 @@ export interface IStorage {
     queryCount: number;
     healthStatus: 'healthy' | 'warning' | 'critical';
   }>;
+  // Routes operations
+  getRoutes(): Promise<Route[]>;
+  getActiveRoutes(): Promise<Route[]>;
+  getRoute(id: string): Promise<Route | undefined>;
+  createRoute(route: InsertRoute): Promise<Route>;
+  updateRoute(id: string, updates: Partial<InsertRoute>): Promise<Route | undefined>;
+  deleteRoute(id: string): Promise<boolean>;
+  // Crates balance operations
+  getCratesBalances(): Promise<CratesBalance[]>;
+  getCratesBalancesByRoute(routeId: string): Promise<CratesBalance[]>;
+  getCratesBalancesByDriver(driverId: string): Promise<CratesBalance[]>;
+  getCratesBalancesByDateRange(startDate: string, endDate: string): Promise<CratesBalance[]>;
+  getCratesBalanceByRouteAndDate(routeId: string, date: string): Promise<CratesBalance | undefined>;
+  createCratesBalance(cratesBalance: InsertCratesBalance): Promise<CratesBalance>;
+  updateCratesBalance(id: string, updates: Partial<InsertCratesBalance>): Promise<CratesBalance | undefined>;
+  deleteCratesBalance(id: string): Promise<boolean>;
+  // Monthly deductions operations
+  getMonthlyDeductions(): Promise<MonthlyDeduction[]>;
+  getMonthlyDeductionsByRoute(routeId: string): Promise<MonthlyDeduction[]>;
+  getMonthlyDeductionsByMonth(month: string): Promise<MonthlyDeduction[]>;
+  createMonthlyDeduction(deduction: InsertMonthlyDeduction): Promise<MonthlyDeduction>;
+  updateMonthlyDeduction(id: string, updates: Partial<InsertMonthlyDeduction>): Promise<MonthlyDeduction | undefined>;
+  deleteMonthlyDeduction(id: string): Promise<boolean>;
 }
 
 export class MemStorage implements IStorage {
@@ -61,12 +84,18 @@ export class MemStorage implements IStorage {
   private vehicles: Map<string, Vehicle>;
   private trips: Map<string, Trip>;
   private locations: Map<string, Location>;
+  private routes: Map<string, Route>;
+  private cratesBalances: Map<string, CratesBalance>;
+  private monthlyDeductions: Map<string, MonthlyDeduction>;
 
   constructor() {
     this.users = new Map();
     this.vehicles = new Map();
     this.trips = new Map();
     this.locations = new Map();
+    this.routes = new Map();
+    this.cratesBalances = new Map();
+    this.monthlyDeductions = new Map();
     
     // Initialize with sample data for testing
     this.initSampleData();
@@ -150,6 +179,44 @@ export class MemStorage implements IStorage {
     };
     
     this.trips.set(trip1.id, trip1);
+
+    // Create sample routes for crates management
+    const route1: Route = {
+      id: randomUUID(),
+      name: "City Center Route",
+      startLocation: "Main Warehouse",
+      endLocation: "Downtown Distribution Center",
+      maxCrates: "50",
+      isActive: true,
+      createdAt: new Date()
+    };
+
+    const route2: Route = {
+      id: randomUUID(),
+      name: "Suburb Delivery Route",
+      startLocation: "Main Warehouse", 
+      endLocation: "Suburban Hub",
+      maxCrates: "30",
+      isActive: true,
+      createdAt: new Date()
+    };
+
+    this.routes.set(route1.id, route1);
+    this.routes.set(route2.id, route2);
+
+    // Create sample crates balance records
+    const today = new Date().toISOString().split('T')[0];
+    const cratesBalance1: CratesBalance = {
+      id: randomUUID(),
+      routeId: route1.id,
+      driverId: driverUser.id,
+      date: today,
+      cratesCount: "45",
+      notes: "Regular delivery run",
+      createdAt: new Date()
+    };
+
+    this.cratesBalances.set(cratesBalance1.id, cratesBalance1);
   }
 
   async getUser(id: string): Promise<User | undefined> {
@@ -440,6 +507,140 @@ export class MemStorage implements IStorage {
       queryCount: totalRecords * 2, // Mock query count
       healthStatus
     };
+  }
+
+  // Routes operations
+  async getRoutes(): Promise<Route[]> {
+    return Array.from(this.routes.values());
+  }
+
+  async getActiveRoutes(): Promise<Route[]> {
+    return Array.from(this.routes.values()).filter(route => route.isActive);
+  }
+
+  async getRoute(id: string): Promise<Route | undefined> {
+    return this.routes.get(id);
+  }
+
+  async createRoute(insertRoute: InsertRoute): Promise<Route> {
+    const id = randomUUID();
+    const route: Route = {
+      id,
+      createdAt: new Date(),
+      name: insertRoute.name,
+      startLocation: insertRoute.startLocation,
+      endLocation: insertRoute.endLocation,
+      maxCrates: insertRoute.maxCrates,
+      isActive: insertRoute.isActive ?? true
+    };
+    this.routes.set(id, route);
+    return route;
+  }
+
+  async updateRoute(id: string, updates: Partial<InsertRoute>): Promise<Route | undefined> {
+    const route = this.routes.get(id);
+    if (!route) return undefined;
+
+    const updatedRoute: Route = { ...route, ...updates };
+    this.routes.set(id, updatedRoute);
+    return updatedRoute;
+  }
+
+  async deleteRoute(id: string): Promise<boolean> {
+    return this.routes.delete(id);
+  }
+
+  // Crates balance operations
+  async getCratesBalances(): Promise<CratesBalance[]> {
+    return Array.from(this.cratesBalances.values());
+  }
+
+  async getCratesBalancesByRoute(routeId: string): Promise<CratesBalance[]> {
+    return Array.from(this.cratesBalances.values()).filter(balance => balance.routeId === routeId);
+  }
+
+  async getCratesBalancesByDriver(driverId: string): Promise<CratesBalance[]> {
+    return Array.from(this.cratesBalances.values()).filter(balance => balance.driverId === driverId);
+  }
+
+  async getCratesBalancesByDateRange(startDate: string, endDate: string): Promise<CratesBalance[]> {
+    return Array.from(this.cratesBalances.values()).filter(balance => 
+      balance.date >= startDate && balance.date <= endDate
+    );
+  }
+
+  async getCratesBalanceByRouteAndDate(routeId: string, date: string): Promise<CratesBalance | undefined> {
+    return Array.from(this.cratesBalances.values()).find(balance => 
+      balance.routeId === routeId && balance.date === date
+    );
+  }
+
+  async createCratesBalance(insertCratesBalance: InsertCratesBalance): Promise<CratesBalance> {
+    const id = randomUUID();
+    const cratesBalance: CratesBalance = {
+      id,
+      createdAt: new Date(),
+      routeId: insertCratesBalance.routeId,
+      driverId: insertCratesBalance.driverId,
+      date: insertCratesBalance.date,
+      cratesCount: insertCratesBalance.cratesCount,
+      notes: insertCratesBalance.notes || null
+    };
+    this.cratesBalances.set(id, cratesBalance);
+    return cratesBalance;
+  }
+
+  async updateCratesBalance(id: string, updates: Partial<InsertCratesBalance>): Promise<CratesBalance | undefined> {
+    const cratesBalance = this.cratesBalances.get(id);
+    if (!cratesBalance) return undefined;
+
+    const updatedCratesBalance: CratesBalance = { ...cratesBalance, ...updates };
+    this.cratesBalances.set(id, updatedCratesBalance);
+    return updatedCratesBalance;
+  }
+
+  async deleteCratesBalance(id: string): Promise<boolean> {
+    return this.cratesBalances.delete(id);
+  }
+
+  // Monthly deductions operations
+  async getMonthlyDeductions(): Promise<MonthlyDeduction[]> {
+    return Array.from(this.monthlyDeductions.values());
+  }
+
+  async getMonthlyDeductionsByRoute(routeId: string): Promise<MonthlyDeduction[]> {
+    return Array.from(this.monthlyDeductions.values()).filter(deduction => deduction.routeId === routeId);
+  }
+
+  async getMonthlyDeductionsByMonth(month: string): Promise<MonthlyDeduction[]> {
+    return Array.from(this.monthlyDeductions.values()).filter(deduction => deduction.month === month);
+  }
+
+  async createMonthlyDeduction(insertMonthlyDeduction: InsertMonthlyDeduction): Promise<MonthlyDeduction> {
+    const id = randomUUID();
+    const monthlyDeduction: MonthlyDeduction = {
+      id,
+      processedAt: new Date(),
+      routeId: insertMonthlyDeduction.routeId,
+      month: insertMonthlyDeduction.month,
+      totalCratesDeducted: insertMonthlyDeduction.totalCratesDeducted,
+      reason: insertMonthlyDeduction.reason || null
+    };
+    this.monthlyDeductions.set(id, monthlyDeduction);
+    return monthlyDeduction;
+  }
+
+  async updateMonthlyDeduction(id: string, updates: Partial<InsertMonthlyDeduction>): Promise<MonthlyDeduction | undefined> {
+    const monthlyDeduction = this.monthlyDeductions.get(id);
+    if (!monthlyDeduction) return undefined;
+
+    const updatedMonthlyDeduction: MonthlyDeduction = { ...monthlyDeduction, ...updates };
+    this.monthlyDeductions.set(id, updatedMonthlyDeduction);
+    return updatedMonthlyDeduction;
+  }
+
+  async deleteMonthlyDeduction(id: string): Promise<boolean> {
+    return this.monthlyDeductions.delete(id);
   }
 }
 
@@ -753,6 +954,127 @@ export class DatabaseStorage implements IStorage {
         healthStatus: 'critical' as const
       };
     }
+  }
+
+  // Routes operations
+  async getRoutes(): Promise<Route[]> {
+    return await db.select().from(routes);
+  }
+
+  async getActiveRoutes(): Promise<Route[]> {
+    return await db.select().from(routes).where(eq(routes.isActive, true));
+  }
+
+  async getRoute(id: string): Promise<Route | undefined> {
+    const result = await db.select().from(routes).where(eq(routes.id, id)).limit(1);
+    return result[0];
+  }
+
+  async createRoute(insertRoute: InsertRoute): Promise<Route> {
+    const result = await db.insert(routes).values([insertRoute]).returning();
+    return result[0];
+  }
+
+  async updateRoute(id: string, updates: Partial<InsertRoute>): Promise<Route | undefined> {
+    const result = await db.update(routes)
+      .set(updates as any)
+      .where(eq(routes.id, id))
+      .returning();
+    return result[0];
+  }
+
+  async deleteRoute(id: string): Promise<boolean> {
+    const result = await db.delete(routes).where(eq(routes.id, id)).returning();
+    return result.length > 0;
+  }
+
+  // Crates balance operations
+  async getCratesBalances(): Promise<CratesBalance[]> {
+    return await db.select().from(cratesBalance).orderBy(desc(cratesBalance.date));
+  }
+
+  async getCratesBalancesByRoute(routeId: string): Promise<CratesBalance[]> {
+    return await db.select().from(cratesBalance)
+      .where(eq(cratesBalance.routeId, routeId))
+      .orderBy(desc(cratesBalance.date));
+  }
+
+  async getCratesBalancesByDriver(driverId: string): Promise<CratesBalance[]> {
+    return await db.select().from(cratesBalance)
+      .where(eq(cratesBalance.driverId, driverId))
+      .orderBy(desc(cratesBalance.date));
+  }
+
+  async getCratesBalancesByDateRange(startDate: string, endDate: string): Promise<CratesBalance[]> {
+    return await db.select().from(cratesBalance)
+      .where(and(
+        sql`${cratesBalance.date} >= ${startDate}`,
+        sql`${cratesBalance.date} <= ${endDate}`
+      ))
+      .orderBy(desc(cratesBalance.date));
+  }
+
+  async getCratesBalanceByRouteAndDate(routeId: string, date: string): Promise<CratesBalance | undefined> {
+    const result = await db.select().from(cratesBalance)
+      .where(and(
+        eq(cratesBalance.routeId, routeId),
+        eq(cratesBalance.date, date)
+      ))
+      .limit(1);
+    return result[0];
+  }
+
+  async createCratesBalance(insertCratesBalance: InsertCratesBalance): Promise<CratesBalance> {
+    const result = await db.insert(cratesBalance).values([insertCratesBalance]).returning();
+    return result[0];
+  }
+
+  async updateCratesBalance(id: string, updates: Partial<InsertCratesBalance>): Promise<CratesBalance | undefined> {
+    const result = await db.update(cratesBalance)
+      .set(updates as any)
+      .where(eq(cratesBalance.id, id))
+      .returning();
+    return result[0];
+  }
+
+  async deleteCratesBalance(id: string): Promise<boolean> {
+    const result = await db.delete(cratesBalance).where(eq(cratesBalance.id, id)).returning();
+    return result.length > 0;
+  }
+
+  // Monthly deductions operations
+  async getMonthlyDeductions(): Promise<MonthlyDeduction[]> {
+    return await db.select().from(monthlyDeductions).orderBy(desc(monthlyDeductions.processedAt));
+  }
+
+  async getMonthlyDeductionsByRoute(routeId: string): Promise<MonthlyDeduction[]> {
+    return await db.select().from(monthlyDeductions)
+      .where(eq(monthlyDeductions.routeId, routeId))
+      .orderBy(desc(monthlyDeductions.processedAt));
+  }
+
+  async getMonthlyDeductionsByMonth(month: string): Promise<MonthlyDeduction[]> {
+    return await db.select().from(monthlyDeductions)
+      .where(eq(monthlyDeductions.month, month))
+      .orderBy(desc(monthlyDeductions.processedAt));
+  }
+
+  async createMonthlyDeduction(insertMonthlyDeduction: InsertMonthlyDeduction): Promise<MonthlyDeduction> {
+    const result = await db.insert(monthlyDeductions).values([insertMonthlyDeduction]).returning();
+    return result[0];
+  }
+
+  async updateMonthlyDeduction(id: string, updates: Partial<InsertMonthlyDeduction>): Promise<MonthlyDeduction | undefined> {
+    const result = await db.update(monthlyDeductions)
+      .set(updates as any)
+      .where(eq(monthlyDeductions.id, id))
+      .returning();
+    return result[0];
+  }
+
+  async deleteMonthlyDeduction(id: string): Promise<boolean> {
+    const result = await db.delete(monthlyDeductions).where(eq(monthlyDeductions.id, id)).returning();
+    return result.length > 0;
   }
 }
 

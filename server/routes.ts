@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { WebSocketServer, WebSocket } from "ws";
 import { storage } from "./storage";
-import { insertUserSchema, insertVehicleSchema, insertTripSchema, insertLocationSchema } from "@shared/schema";
+import { insertUserSchema, insertVehicleSchema, insertTripSchema, insertLocationSchema, insertRouteSchema, insertCratesBalanceSchema, insertMonthlyDeductionSchema } from "@shared/schema";
 import bcrypt from "bcrypt";
 
 // WebSocket clients map to store active connections
@@ -363,6 +363,245 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ message: "Invalid input data", errors: error.errors });
       }
       console.error("Create location error:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  // Routes management endpoints
+  app.get("/api/routes", async (req, res) => {
+    try {
+      const routes = await storage.getRoutes();
+      res.json(routes);
+    } catch (error: any) {
+      console.error("Get routes error:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/routes/active", async (req, res) => {
+    try {
+      const routes = await storage.getActiveRoutes();
+      res.json(routes);
+    } catch (error: any) {
+      console.error("Get active routes error:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/routes/:id", async (req, res) => {
+    try {
+      const route = await storage.getRoute(req.params.id);
+      if (!route) {
+        return res.status(404).json({ message: "Route not found" });
+      }
+      res.json(route);
+    } catch (error: any) {
+      console.error("Get route error:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/routes", async (req, res) => {
+    try {
+      const validatedData = insertRouteSchema.parse(req.body);
+      const newRoute = await storage.createRoute(validatedData);
+      res.status(201).json(newRoute);
+    } catch (error: any) {
+      if (error.name === 'ZodError') {
+        return res.status(400).json({ message: "Invalid input data", errors: error.errors });
+      }
+      console.error("Create route error:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.put("/api/routes/:id", async (req, res) => {
+    try {
+      const validatedData = insertRouteSchema.partial().parse(req.body);
+      const updatedRoute = await storage.updateRoute(req.params.id, validatedData);
+      
+      if (!updatedRoute) {
+        return res.status(404).json({ message: "Route not found" });
+      }
+      
+      res.json(updatedRoute);
+    } catch (error: any) {
+      if (error.name === 'ZodError') {
+        return res.status(400).json({ message: "Invalid input data", errors: error.errors });
+      }
+      console.error("Update route error:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.delete("/api/routes/:id", async (req, res) => {
+    try {
+      const deleted = await storage.deleteRoute(req.params.id);
+      if (!deleted) {
+        return res.status(404).json({ message: "Route not found" });
+      }
+      res.json({ message: "Route deleted successfully" });
+    } catch (error: any) {
+      console.error("Delete route error:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  // Crates balance management endpoints
+  app.get("/api/crates-balance", async (req, res) => {
+    try {
+      const { routeId, driverId, startDate, endDate } = req.query;
+      let cratesBalances;
+      
+      if (routeId && typeof routeId === 'string') {
+        cratesBalances = await storage.getCratesBalancesByRoute(routeId);
+      } else if (driverId && typeof driverId === 'string') {
+        cratesBalances = await storage.getCratesBalancesByDriver(driverId);
+      } else if (startDate && endDate && typeof startDate === 'string' && typeof endDate === 'string') {
+        cratesBalances = await storage.getCratesBalancesByDateRange(startDate, endDate);
+      } else {
+        cratesBalances = await storage.getCratesBalances();
+      }
+      
+      res.json(cratesBalances);
+    } catch (error: any) {
+      console.error("Get crates balances error:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/crates-balance/:routeId/:date", async (req, res) => {
+    try {
+      const { routeId, date } = req.params;
+      const cratesBalance = await storage.getCratesBalanceByRouteAndDate(routeId, date);
+      
+      if (!cratesBalance) {
+        return res.status(404).json({ message: "Crates balance record not found" });
+      }
+      
+      res.json(cratesBalance);
+    } catch (error: any) {
+      console.error("Get crates balance error:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/crates-balance", async (req, res) => {
+    try {
+      const validatedData = insertCratesBalanceSchema.parse(req.body);
+      
+      // Check if a record already exists for this route and date
+      const existing = await storage.getCratesBalanceByRouteAndDate(validatedData.routeId, validatedData.date);
+      if (existing) {
+        return res.status(409).json({ message: "Crates balance record already exists for this route and date" });
+      }
+      
+      const newCratesBalance = await storage.createCratesBalance(validatedData);
+      res.status(201).json(newCratesBalance);
+    } catch (error: any) {
+      if (error.name === 'ZodError') {
+        return res.status(400).json({ message: "Invalid input data", errors: error.errors });
+      }
+      console.error("Create crates balance error:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.put("/api/crates-balance/:id", async (req, res) => {
+    try {
+      const validatedData = insertCratesBalanceSchema.partial().parse(req.body);
+      const updatedCratesBalance = await storage.updateCratesBalance(req.params.id, validatedData);
+      
+      if (!updatedCratesBalance) {
+        return res.status(404).json({ message: "Crates balance record not found" });
+      }
+      
+      res.json(updatedCratesBalance);
+    } catch (error: any) {
+      if (error.name === 'ZodError') {
+        return res.status(400).json({ message: "Invalid input data", errors: error.errors });
+      }
+      console.error("Update crates balance error:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.delete("/api/crates-balance/:id", async (req, res) => {
+    try {
+      const deleted = await storage.deleteCratesBalance(req.params.id);
+      if (!deleted) {
+        return res.status(404).json({ message: "Crates balance record not found" });
+      }
+      res.json({ message: "Crates balance record deleted successfully" });
+    } catch (error: any) {
+      console.error("Delete crates balance error:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  // Monthly deductions endpoints
+  app.get("/api/monthly-deductions", async (req, res) => {
+    try {
+      const { routeId, month } = req.query;
+      let monthlyDeductions;
+      
+      if (routeId && typeof routeId === 'string') {
+        monthlyDeductions = await storage.getMonthlyDeductionsByRoute(routeId);
+      } else if (month && typeof month === 'string') {
+        monthlyDeductions = await storage.getMonthlyDeductionsByMonth(month);
+      } else {
+        monthlyDeductions = await storage.getMonthlyDeductions();
+      }
+      
+      res.json(monthlyDeductions);
+    } catch (error: any) {
+      console.error("Get monthly deductions error:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/monthly-deductions", async (req, res) => {
+    try {
+      const validatedData = insertMonthlyDeductionSchema.parse(req.body);
+      const newMonthlyDeduction = await storage.createMonthlyDeduction(validatedData);
+      res.status(201).json(newMonthlyDeduction);
+    } catch (error: any) {
+      if (error.name === 'ZodError') {
+        return res.status(400).json({ message: "Invalid input data", errors: error.errors });
+      }
+      console.error("Create monthly deduction error:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.put("/api/monthly-deductions/:id", async (req, res) => {
+    try {
+      const validatedData = insertMonthlyDeductionSchema.partial().parse(req.body);
+      const updatedMonthlyDeduction = await storage.updateMonthlyDeduction(req.params.id, validatedData);
+      
+      if (!updatedMonthlyDeduction) {
+        return res.status(404).json({ message: "Monthly deduction not found" });
+      }
+      
+      res.json(updatedMonthlyDeduction);
+    } catch (error: any) {
+      if (error.name === 'ZodError') {
+        return res.status(400).json({ message: "Invalid input data", errors: error.errors });
+      }
+      console.error("Update monthly deduction error:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.delete("/api/monthly-deductions/:id", async (req, res) => {
+    try {
+      const deleted = await storage.deleteMonthlyDeduction(req.params.id);
+      if (!deleted) {
+        return res.status(404).json({ message: "Monthly deduction not found" });
+      }
+      res.json({ message: "Monthly deduction deleted successfully" });
+    } catch (error: any) {
+      console.error("Delete monthly deduction error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });

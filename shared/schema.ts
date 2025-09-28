@@ -71,6 +71,38 @@ export const dbStats = pgTable("db_stats", {
   lastUpdated: timestamp("last_updated").defaultNow(),
 });
 
+// Routes table for crates management
+export const routes = pgTable("routes", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: text("name").notNull().unique(),
+  startLocation: text("start_location").notNull(),
+  endLocation: text("end_location").notNull(),
+  maxCrates: decimal("max_crates", { precision: 8, scale: 0 }).notNull(), // maximum crates per trip
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Daily crates balance table
+export const cratesBalance = pgTable("crates_balance", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  routeId: varchar("route_id").notNull().references(() => routes.id),
+  driverId: varchar("driver_id").notNull().references(() => users.id),
+  date: text("date").notNull(), // YYYY-MM-DD format
+  cratesCount: decimal("crates_count", { precision: 8, scale: 0 }).notNull(),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Monthly deductions table
+export const monthlyDeductions = pgTable("monthly_deductions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  routeId: varchar("route_id").notNull().references(() => routes.id),
+  month: text("month").notNull(), // YYYY-MM format
+  totalCratesDeducted: decimal("total_crates_deducted", { precision: 10, scale: 0 }).notNull(),
+  reason: text("reason"),
+  processedAt: timestamp("processed_at").defaultNow(),
+});
+
 // Zod schemas for validation
 export const insertUserSchema = createInsertSchema(users).omit({
   id: true,
@@ -99,6 +131,21 @@ export const insertDbStatsSchema = createInsertSchema(dbStats).omit({
   lastUpdated: true,
 });
 
+export const insertRouteSchema = createInsertSchema(routes).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertCratesBalanceSchema = createInsertSchema(cratesBalance).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertMonthlyDeductionSchema = createInsertSchema(monthlyDeductions).omit({
+  id: true,
+  processedAt: true,
+});
+
 // TypeScript types
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type User = typeof users.$inferSelect;
@@ -110,3 +157,9 @@ export type InsertLocation = z.infer<typeof insertLocationSchema>;
 export type Location = typeof locations.$inferSelect;
 export type InsertDbStats = z.infer<typeof insertDbStatsSchema>;
 export type DbStats = typeof dbStats.$inferSelect;
+export type InsertRoute = z.infer<typeof insertRouteSchema>;
+export type Route = typeof routes.$inferSelect;
+export type InsertCratesBalance = z.infer<typeof insertCratesBalanceSchema>;
+export type CratesBalance = typeof cratesBalance.$inferSelect;
+export type InsertMonthlyDeduction = z.infer<typeof insertMonthlyDeductionSchema>;
+export type MonthlyDeduction = typeof monthlyDeductions.$inferSelect;
